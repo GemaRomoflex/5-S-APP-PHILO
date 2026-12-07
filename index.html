@@ -2239,13 +2239,13 @@
                 </button>
                 <div class="sidebar-title" style="margin-top: 25px;">
                     <div style="font-size: 20px; font-weight: 800; letter-spacing: 2px; margin-bottom: 4px;">AXIOM</div>
-                    LeanView 5´S
+                    <span id="sidebar-subtitle">LeanView 5´S</span>
                 </div>
             </div>
             
             <nav class="sidebar-nav">
                 <!-- GRUPO 5'S -->
-                <div class="nav-group">
+                <div class="nav-group" id="nav-group-container-5s">
                     <div class="nav-group-header" onclick="toggleNavGroup('5s')">
                         <div style="display:flex; gap:12px; align-items:center;">
                             <span class="nav-icon">📦</span>
@@ -2294,7 +2294,7 @@
                 </div>
 
                 <!-- GRUPO GEMBA -->
-                <div class="nav-group" style="margin-top: 15px;">
+                <div class="nav-group" id="nav-group-container-gemba" style="margin-top: 15px;">
                     <div class="nav-group-header" onclick="toggleNavGroup('gemba')">
                         <div style="display:flex; gap:12px; align-items:center;">
                             <span class="nav-icon">🚶‍♂️</span>
@@ -4029,6 +4029,13 @@
         let currentAppMode = '5s'; // Puede ser '5s' o 'gemba'
 
         function switchTab(tabId) {
+            // Bloqueo RBAC: el rol gembauser solo puede navegar en la sección de Gemba
+            const isGembaUser = String(window.currentUserRole || '').trim().toLowerCase() === 'gembauser';
+            const allowedGembaTabs = ['gemba-dashboard', 'gemba-actions', 'gemba'];
+            if (isGembaUser && !allowedGembaTabs.includes(tabId)) {
+                tabId = 'gemba-dashboard';
+            }
+
             // Quitar clase activa de nav items
             document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
             const navItem = document.getElementById('nav-' + tabId);
@@ -4089,6 +4096,7 @@
                 document.getElementById('view-gemba-dashboard').classList.remove('hidden');
                 document.getElementById('view-gemba-admin').classList.add('hidden');
                 document.getElementById('view-gemba-participant').classList.add('hidden');
+                populateGembaAreasSelect();
                 initGembaDashboard();
             } else if (tabId === 'gemba-actions') {
                 currentAppMode = 'gemba';
@@ -4287,14 +4295,30 @@
                 
                 allAuditData = Array.from(uniqueActions.values()).filter(item => item.cleanLocation !== 'Eliminar');
                 document.getElementById('btn-reset').classList.remove('hidden');
-                updateDashboard();
-                if (typeof renderActionsByAuditorSection === 'function') {
-                    renderActionsByAuditorSection();
+                if (typeof populateGembaAreasSelect === 'function') {
+                    populateGembaAreasSelect();
+                }
+                if (currentAppMode === 'gemba') {
+                    initGembaDashboard();
+                    const editorEl = document.getElementById('view-actions-editor');
+                    if (editorEl && !editorEl.classList.contains('hidden')) {
+                        initActionsEditor();
+                    }
+                } else {
+                    updateDashboard();
+                    if (typeof renderActionsByAuditorSection === 'function') {
+                        renderActionsByAuditorSection();
+                    }
                 }
             } else {
                 allAuditData = [];
                 document.getElementById('dashboard-content').classList.add('hidden');
-                document.getElementById('dashboard-empty-state').classList.remove('hidden');
+                if (currentAppMode === 'gemba') {
+                    document.getElementById('dashboard-empty-state').classList.add('hidden');
+                    initGembaDashboard();
+                } else {
+                    document.getElementById('dashboard-empty-state').classList.remove('hidden');
+                }
                 document.getElementById('btn-reset').classList.add('hidden');
                 document.getElementById('upload-status').classList.add('hidden');
             }
@@ -4736,6 +4760,11 @@
         }
 
         function updateDashboard() {
+            if (currentAppMode === 'gemba') {
+                document.getElementById('dashboard-empty-state').classList.add('hidden');
+                document.getElementById('dashboard-content').classList.add('hidden');
+                return;
+            }
             if (allAuditData.length === 0) {
                 document.getElementById('dashboard-empty-state').classList.remove('hidden');
                 document.getElementById('dashboard-content').classList.add('hidden');
@@ -6739,6 +6768,8 @@
             const statuses = new Set();
             
             allAuditData.forEach(item => {
+                if (currentAppMode === '5s' && (item.department === 'Gemba' || item.department === 'Gemba Walk')) return;
+                if (currentAppMode === 'gemba' && item.department !== 'Gemba' && item.department !== 'Gemba Walk') return;
                 owners.add(item.owner || 'Sin Asignar');
                 statuses.add(item.status || 'Open');
             });
@@ -7033,15 +7064,23 @@
             closeEditModal();
             
             // Refrescar vistas
-            updateDashboard();
+            if (currentAppMode === 'gemba') {
+                initGembaDashboard();
+            } else {
+                updateDashboard();
+            }
             applyEditorFilters(); // Refresca la tabla del editor actual
 
             // Feedback visual rápido
-            const originalText = document.querySelector('#nav-actions span:last-child').textContent;
-            document.querySelector('#nav-actions span:last-child').textContent = '¡Guardado!';
-            setTimeout(() => {
-                document.querySelector('#nav-actions span:last-child').textContent = originalText;
-            }, 1500);
+            const navTargetSelector = currentAppMode === 'gemba' ? '#nav-gemba-actions span:last-child' : '#nav-actions span:last-child';
+            const navLabelEl = document.querySelector(navTargetSelector);
+            if (navLabelEl) {
+                const originalText = navLabelEl.textContent;
+                navLabelEl.textContent = '¡Guardado!';
+                setTimeout(() => {
+                    navLabelEl.textContent = originalText;
+                }, 1500);
+            }
         }
 
         // --- MÓDULO DE AUDITORÍAS CRUZADAS ---
@@ -8495,7 +8534,10 @@
             loadFromSupabase();
             applyRBAC();
             
-            if (window.currentUserRole === 'Auditor') {
+            const isGembaUser = String(window.currentUserRole || '').trim().toLowerCase() === 'gembauser';
+            if (isGembaUser) {
+                switchTab('gemba-dashboard');
+            } else if (window.currentUserRole === 'Auditor') {
                 switchTab('dashboard');
             } else {
                 switchTab('data');
@@ -8512,6 +8554,7 @@
             if (data && data.session) {
                 // Usuario autenticado en F5
                 window.currentUserId = data.session.user.id;
+                window.currentUserEmail = data.session.user.email || '';
                 const { data: perfilData, error: perfilError } = await supabaseClient.from('perfiles').select('*').eq('id', window.currentUserId).single();
                 
                 let userRole = 'Auditor'; 
@@ -8573,6 +8616,7 @@
             } else {
                 // Login exitoso
                 window.currentUserId = data.user.id;
+                window.currentUserEmail = data.user.email || email;
                 
                 // Autoguardar el correo en la tabla perfiles para que se llene sola
                 await supabaseClient.from('perfiles').update({ email: email }).eq('id', data.user.id);
@@ -8676,8 +8720,9 @@
         }
 
         function applyRBAC() {
+            const isGembaUser = String(window.currentUserRole || '').trim().toLowerCase() === 'gembauser';
             // Habilitar botón de Owners y menú de Áreas por Semana solo si es Administrador
-            const isAdmin = window.currentUserRole !== 'Auditor' && window.currentUserRole !== 'Auditor Cruzado';
+            const isAdmin = window.currentUserRole !== 'Auditor' && window.currentUserRole !== 'Auditor Cruzado' && !isGembaUser;
             
             const btnOwners = document.getElementById('btn-manage-owners');
             if (btnOwners && isAdmin) {
@@ -8693,6 +8738,46 @@
                     navWeeklyAudits.classList.add('hidden');
                     navWeeklyAudits.style.display = 'none';
                 }
+            }
+
+            // Restricción Exclusiva para gembauser: Solo sección Gemba Walks, nada de 5'S
+            if (isGembaUser) {
+                const navGroup5s = document.getElementById('nav-group-container-5s');
+                if (navGroup5s) navGroup5s.style.display = 'none';
+
+                const navGroupGembaContainer = document.getElementById('nav-group-container-gemba');
+                if (navGroupGembaContainer) navGroupGembaContainer.style.marginTop = '0';
+
+                const navGroupGemba = document.getElementById('nav-group-gemba');
+                if (navGroupGemba) navGroupGemba.classList.remove('collapsed');
+
+                const iconGroupGemba = document.getElementById('icon-group-gemba');
+                if (iconGroupGemba) iconGroupGemba.textContent = '▼';
+
+                const sidebarSubtitle = document.getElementById('sidebar-subtitle');
+                if (sidebarSubtitle) sidebarSubtitle.textContent = 'Gemba Walks';
+
+                if (!document.getElementById('rbac-gembauser-style')) {
+                    const style = document.createElement('style');
+                    style.id = 'rbac-gembauser-style';
+                    style.innerHTML = `
+                        #nav-group-container-5s,
+                        #dashboard-content,
+                        #dashboard-empty-state,
+                        #main-header,
+                        #view-data,
+                        #view-calendar,
+                        #view-areas,
+                        #view-cross-audit,
+                        #view-weekly-audits,
+                        #history-view,
+                        #detail-view {
+                            display: none !important;
+                        }
+                    `;
+                    document.head.appendChild(style);
+                }
+                return;
             }
 
             if (window.currentUserRole === 'Auditor' || window.currentUserRole === 'Auditor Cruzado') {
@@ -13298,6 +13383,9 @@
             document.getElementById('view-gemba-dashboard').classList.add('hidden');
             document.getElementById('view-gemba-admin').classList.remove('hidden');
             document.getElementById('gemba-admin-lobby').classList.add('hidden');
+            if (typeof populateGembaAreasSelect === 'function') {
+                populateGembaAreasSelect();
+            }
         }
 
         function openGembaParticipant() {

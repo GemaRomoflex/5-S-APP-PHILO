@@ -371,3 +371,15 @@ La base de datos (Supabase) almacena exclusivamente métricas, hallazgos y audit
     1.  **Limpieza en `processFile()`:** Se eliminaron las propiedades `auditor` y `auditorName` del objeto que se retorna para upsert. El auditor se almacena exclusivamente mediante esteganografía dentro de `comments` bajo la etiqueta `\nAUDITOR:${auditorVal}` (Regla 2), donde el frontend lo extrae de forma transparente al leer los datos.
     2.  **Sanitización Blindada en `runUpsert()`:** Se incorporó un mapeo de proyección estricta (`sanitizedChunk`) que filtra y envía única y exclusivamente las 11 columnas oficiales de la tabla `actions` (`actionId`, `auditId`, `location`, `cleanLocation`, `responseScore`, `department`, `owner`, `status`, `dueDate`, `openDate`, `comments`), blindando el sistema contra cualquier propiedad auxiliar o futura que intente colarse en la base de datos.
     3.  **Encabezados Anti-Caché en `<head>`:** Se agregaron las meta etiquetas `Cache-Control: no-cache, no-store, must-revalidate`, `Pragma: no-cache` y `Expires: 0` en `index.html` para evitar que los navegadores retengan copias obsoletas en caché de versiones anteriores que aún contenían la columna no soportada.
+
+### [Diciembre 2026] - Rol Exclusivo `gembauser` (Acceso Solo a Gemba Walks)
+*   **Nuevo Rol RBAC (`gembauser`):**
+    *   Se agregó soporte completo en `applyRBAC()`, `startApplication()` y `switchTab()` para el rol `gembauser` (evaluado sin sensibilidad a mayúsculas/minúsculas).
+    *   **Aislamiento Total de 5'S:** Para usuarios con rol `gembauser`, se oculta por completo el bloque de navegación `#nav-group-container-5s` ("Programa 5'S") y todas las vistas de 5'S (`#dashboard-content`, `#dashboard-empty-state`, `#main-header`, `#view-data`, `#view-calendar`, `#view-areas`, `#view-cross-audit`, `#view-weekly-audits`, `#history-view`, `#detail-view`).
+    *   **Navegación y Arranque Directo en Gemba:** Al iniciar sesión o restaurar sesión, el usuario aterriza directamente en `gemba-dashboard` con el menú de `Gemba Walks` expandido automáticamente (`Dashboard (Gemba)`, `Actions (Gemba)`, `Hacer Nuevo Gemba`) y el subtítulo del sidebar actualizado a `Gemba Walks`. Cualquier intento de invocar `switchTab()` con una pestaña fuera de Gemba redirige a `gemba-dashboard`.
+    *   **Mejoras de Flujo Gemba:**
+        *   `loadFromSupabase()` ahora actualiza `initGembaDashboard()`, `populateGembaAreasSelect()` e `initActionsEditor()` cuando el modo activo es `gemba`, evitando que `updateDashboard()` o `#dashboard-empty-state` interfieran.
+        *   `populateEditorFilters()` filtra los responsables y estatus por el modo activo (`5s` vs `gemba`).
+        *   `openGembaAdmin()` asegura la carga de áreas disponibles vía `populateGembaAreasSelect()`.
+        *   `checkSession()` y `handleLogin()` ahora asignan `window.currentUserEmail` para que los reportes y salas Gemba reflejen el correo del usuario autenticado.
+        *   `saveActionEdit()` refresca `initGembaDashboard()` y muestra el indicador `¡Guardado!` en `#nav-gemba-actions` cuando se edita en modo `gemba`.
