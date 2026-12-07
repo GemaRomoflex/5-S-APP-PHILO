@@ -3582,7 +3582,7 @@
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
                         <h2 style="color: #1e5631; margin: 0; font-size: 24px;">👑 Panel de Administrador: Gemba en Vivo</h2>
                         <div style="display: flex; gap: 10px;">
-                            <button class="btn" onclick="openManageOwnersModal()" style="background-color: #000; color: #f59e0b; border: 2px solid #f59e0b; font-weight: bold; padding: 8px 15px; border-radius: 5px; cursor: pointer; transition: background 0.2s;">👑 Directorio de Owners</button>
+                            <button id="btn-gemba-manage-owners" class="btn hidden" onclick="openManageOwnersModal()" style="display: none; background-color: #000; color: #f59e0b; border: 2px solid #f59e0b; font-weight: bold; padding: 8px 15px; border-radius: 5px; cursor: pointer; transition: background 0.2s;">👑 Directorio de Owners</button>
                             <button class="btn" onclick="switchTab('gemba')" style="background-color: #64748b; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer;">← Volver al Dashboard</button>
                         </div>
                     </div>
@@ -3604,13 +3604,16 @@
                             </div>
                             <div class="form-group">
                                 <label style="text-transform: uppercase; font-weight: bold; font-size: 14px; color: #555;">Auditor Principal:</label>
-                                <input type="text" id="gemba-admin-auditor" class="form-control" list="gemba-auditors-list" placeholder="Escribe o selecciona tu nombre...">
+                                <!-- Desactivado temporalmente: list="gemba-auditors-list" -->
+                                <input type="text" id="gemba-admin-auditor" class="form-control" placeholder="Escribe el nombre del auditor...">
                             </div>
                             <div class="form-group">
                                 <label style="text-transform: uppercase; font-weight: bold; font-size: 14px; color: #555;">Áreas Visitadas:</label>
+                                <input type="text" id="gemba-admin-areas" class="form-control" placeholder="Escribe el área visitada...">
+                                <!-- Desactivado temporalmente: selector dinámico de áreas vía populateGembaAreasSelect()
                                 <select id="gemba-admin-areas" class="form-control">
-                                    <!-- Dinámico vía populateGembaAreasSelect() -->
                                 </select>
+                                -->
                             </div>
                         </div>
                         <button type="button" class="btn btn-primary" onclick="createGembaEvent()" style="width: 100%; font-size: 18px; padding: 12px; background-color: #1e5631; color: white; border: none; border-radius: 5px;">📡 Crear Sala y Generar PIN</button>
@@ -8725,8 +8728,25 @@
             const isAdmin = window.currentUserRole !== 'Auditor' && window.currentUserRole !== 'Auditor Cruzado' && !isGembaUser;
             
             const btnOwners = document.getElementById('btn-manage-owners');
-            if (btnOwners && isAdmin) {
-                btnOwners.style.display = 'block';
+            if (btnOwners) {
+                if (isAdmin) {
+                    btnOwners.classList.remove('hidden');
+                    btnOwners.style.display = 'block';
+                } else {
+                    btnOwners.classList.add('hidden');
+                    btnOwners.style.display = 'none';
+                }
+            }
+
+            const btnGembaOwners = document.getElementById('btn-gemba-manage-owners');
+            if (btnGembaOwners) {
+                if (isAdmin) {
+                    btnGembaOwners.classList.remove('hidden');
+                    btnGembaOwners.style.display = 'inline-block';
+                } else {
+                    btnGembaOwners.classList.add('hidden');
+                    btnGembaOwners.style.display = 'none';
+                }
             }
 
             const navWeeklyAudits = document.getElementById('nav-weekly-audits');
@@ -8762,6 +8782,8 @@
                     style.id = 'rbac-gembauser-style';
                     style.innerHTML = `
                         #nav-group-container-5s,
+                        #btn-manage-owners,
+                        #btn-gemba-manage-owners,
                         #dashboard-content,
                         #dashboard-empty-state,
                         #main-header,
@@ -8776,6 +8798,9 @@
                         }
                     `;
                     document.head.appendChild(style);
+                }
+                if (typeof buildGembaDatalists === 'function') {
+                    buildGembaDatalists();
                 }
                 return;
             }
@@ -13206,6 +13231,9 @@
         // ==========================================
         
         async function openManageOwnersModal() {
+            const isGembaUser = String(window.currentUserRole || '').trim().toLowerCase() === 'gembauser';
+            const isAdmin = window.currentUserRole !== 'Auditor' && window.currentUserRole !== 'Auditor Cruzado' && !isGembaUser;
+            if (!isAdmin) return;
             document.getElementById('manage-owners-modal').style.display = 'flex';
             await loadOwnersForModal();
         }
@@ -13401,7 +13429,7 @@
         async function createGembaEvent() {
             const dateStr = new Date().toISOString().split('T')[0];
             const shift = document.getElementById('gemba-admin-shift').value;
-            const areas = document.getElementById('gemba-admin-areas').value;
+            const areas = document.getElementById('gemba-admin-areas').value.trim();
             const pin = Math.floor(1000 + Math.random() * 9000).toString(); // 4-digit PIN
             const auditor = document.getElementById('gemba-admin-auditor').value.trim();
             const { data, error } = await supabaseClient.from('gemba_events').insert([{
@@ -14191,9 +14219,13 @@
         // Exportar al Global Scope para que el HTML pueda usarlas
         window.initGembaDashboard = initGembaDashboard;
         // ========================== DYNAMIC GEMBA AREAS ==========================
+        const GEMBA_USE_DYNAMIC_AREAS = false; // Desactivado temporalmente: campo de texto libre
+        const GEMBA_USE_DYNAMIC_AUDITORS = false; // Desactivado temporalmente: campo de texto libre
+
         function populateGembaAreasSelect() {
+            if (!GEMBA_USE_DYNAMIC_AREAS) return;
             const select = document.getElementById('gemba-admin-areas');
-            if (!select || !allAuditData) return;
+            if (!select || select.tagName !== 'SELECT' || !allAuditData) return;
             
             // Extraer áreas únicas de la BD general
             const uniqueAreas = [...new Set(allAuditData.map(item => item.cleanLocation).filter(loc => loc && loc.trim() !== '' && loc !== 'Eliminar'))];
@@ -14209,15 +14241,23 @@
         function buildGembaDatalists() {
             if (typeof allOwnersDirectory === 'undefined' || allOwnersDirectory.length === 0) return;
             
+            const isGembaUser = String(window.currentUserRole || '').trim().toLowerCase() === 'gembauser';
             // Quitar repetidos por nombre exacto
             const uniqueNames = [...new Set(allOwnersDirectory.map(o => o.owner_name))].filter(n => n).sort();
             
+            const auditorsOptions = GEMBA_USE_DYNAMIC_AUDITORS
+                ? uniqueNames.map(n => `<option value="${n}">`).join('')
+                : '';
+            const ownersOptions = !isGembaUser
+                ? uniqueNames.map(n => `<option value="${n}">`).join('')
+                : '';
+
             let datalistsHTML = `
                 <datalist id="gemba-auditors-list">
-                    ${uniqueNames.map(n => `<option value="${n}">`).join('')}
+                    ${auditorsOptions}
                 </datalist>
                 <datalist id="gemba-owners-list">
-                    ${uniqueNames.map(n => `<option value="${n}">`).join('')}
+                    ${ownersOptions}
                 </datalist>
             `;
             

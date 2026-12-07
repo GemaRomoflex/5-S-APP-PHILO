@@ -383,3 +383,13 @@ La base de datos (Supabase) almacena exclusivamente métricas, hallazgos y audit
         *   `openGembaAdmin()` asegura la carga de áreas disponibles vía `populateGembaAreasSelect()`.
         *   `checkSession()` y `handleLogin()` ahora asignan `window.currentUserEmail` para que los reportes y salas Gemba reflejen el correo del usuario autenticado.
         *   `saveActionEdit()` refresca `initGembaDashboard()` y muestra el indicador `¡Guardado!` en `#nav-gemba-actions` cuando se edita en modo `gemba`.
+
+### [Diciembre 2026] - Limpieza de Acciones Gemba, Campos Libres (Área/Auditor) y Restricción de Owners en Gemba
+*   **Limpieza en Base de Datos (Supabase):**
+    *   Se eliminaron las 21 acciones históricas de Gemba en `actions` (`department IN ('Gemba', 'Gemba Walk')`) y los 34 registros previos en `gemba_live_actions`, dejando intactas las acciones de 5'S.
+*   **Campos Libres Temporales en Sala Gemba (sin borrar lógica dinámica):**
+    *   **Áreas Visitadas (`#gemba-admin-areas`):** Se cambió temporalmente a `<input type="text">` dejando comentado el `<select>` original y conservando `populateGembaAreasSelect()` inactiva mediante `GEMBA_USE_DYNAMIC_AREAS = false`.
+    *   **Auditor Principal (`#gemba-admin-auditor`):** Se removió la vinculación temporal a `list="gemba-auditors-list"` y se desactivó el llenado de opciones de auditores en `buildGembaDatalists()` mediante `GEMBA_USE_DYNAMIC_AUDITORS = false`, manteniendo intacto el código original.
+*   **Restricción de Directorio de Owners para `gembauser`:**
+    *   El botón `#btn-gemba-manage-owners` en `#view-gemba-admin` ahora inicia oculto por defecto (`hidden` + `display: none;`) y solo es revelado por `applyRBAC()` para Administradores.
+    *   Se blindó `openManageOwnersModal()` para rechazar aperturas de roles no administradores y se evitó poblar `gemba-owners-list` para el rol `gembauser`.
